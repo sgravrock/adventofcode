@@ -1,0 +1,66 @@
+#!/usr/bin/env ruby
+
+# The intent of the puzzle is to make you understand and optimize the input
+# program, but computers are pretty quick these days...
+#
+# Usage:
+# ./day23-2 < input > brute-force.c
+# gcc Wno-unused-label -O2 brute-force.c
+# ./a.out
+#
+# Takes about 74 minutes on an M1 Mac.
+
+puts <<END
+#include <stdio.h>
+
+int main(void) {
+	long a = 1;
+	long b = 0;
+	long c = 0;
+	long d = 0;
+	long e = 0;
+	long f = 0;
+	long g = 0;
+	long h = 0;
+
+END
+
+input = ARGF.read.split("\n").to_a
+
+input.each_with_index do |line, i|
+	ins = line.split(" ")
+
+	stmt = case ins[0]
+	when "set"
+		"#{ins[1]} = #{ins[2]}"
+	when "sub"
+		"#{ins[1]} -= (#{ins[2]})"
+	when "mul"
+		"#{ins[1]} *= #{ins[2]}"
+	when "jnz"
+		target = i + Integer(ins[2])
+		if target < 0 || target >= input.length
+			target = "end"
+		else
+			target = "line#{target}"
+		end
+
+		"if (#{ins[1]} != 0) goto #{target}"
+	else
+		raise "Unrecognized: #{line}"
+	end
+
+	puts "line#{i}:"
+	puts "	#{stmt};"
+end
+
+
+puts <<END
+end:
+	printf("%ld\\n", h);
+	return 0;
+}
+END
+
+
+# 937 is too high
