@@ -1,208 +1,165 @@
-use std::collections::{HashMap, HashSet};
-use std::cmp;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io;
 use std::io::Read;
 
 fn main() {
 	 let mut input = String::new();
-	 io::stdin().read_to_string(&mut input);
+	 io::stdin().read_to_string(&mut input).unwrap();
 	 println!("{:?}", solve(&input));
 }
 
-type Coord = (usize, usize); // (x, y)
+// Coords are (x, y)
+type Coord = (usize, usize);
+type Dists = Vec<Vec<u32>>;
 
+#[derive(PartialEq, Eq, PartialOrd, Ord, Debug)]
 struct Maze {
-	edges: Vec<Edge>,
-	nodes: HashMap<u32, Coord>,
+	num_nodes: usize,
+	start: Coord,
+	cells: Vec<Vec<Cell>>,
 }
 
 #[derive(PartialEq, Eq, PartialOrd, Ord, Debug)]
-struct Edge {
-	a: Coord,
-	b: Coord,
-	cost: usize
-}
-
-impl Edge {
-	fn new(a: Coord, b: Coord) -> Edge {
-		Edge {
-			a: a, b: b,
-			// Only one axis should be nonzero,
-			// but we don't really need to check that.
-			cost: ((a.0 as isize) - (b.0 as isize)).abs() as usize +
-				((a.1 as isize) - (b.1 as isize)).abs() as usize,
-		}
-	}
-
-	fn other(&self, c: Coord) -> Option<Coord> {
-		if self.a == c {
-			Some(self.b)
-		} else if self.b == c {
-			Some(self.a)
-		} else {
-			None
-		}
-	}
+enum Cell {
+	Wall,
+	Empty,
+	Node(u32),
 }
 
 fn parse(input: &str) -> Maze {
-	let grid: Vec<Vec<char>>  = input.split("\n")
-		.map(|line| line.chars().collect())
+	let cells: Vec<Vec<Cell>> = input
+		.split("\n")
+		.map(|line| {
+			line.chars()
+				.map(|c| {
+					if c == '#' {
+						Cell::Wall
+					} else if c == '.' {
+						Cell::Empty
+					} else {
+						match c.to_digit(10) {
+							Some(n) => Cell::Node(n),
+							None => panic!("invalid input char {}", c)
+						}
+					}
+				})
+				.collect()
+		})
 		.collect();
-	let mut edges = Vec::<Edge>::new();
-	let mut nodes = HashMap::<u32, Coord>::new();
 
-	for (y, row) in grid.iter().enumerate() {
-		for (x, c) in row.iter().enumerate() {
-			let pos = (x, y);
+	let mut num_nodes: usize = 0;
+	let mut start: Option<Coord> = None;
 
-			match c.to_digit(10) {
-				Some(n) => {
-					nodes.insert(n, pos);
+	for (y, row) in cells.iter().enumerate() {
+		for (x, cell) in row.iter().enumerate() {
+			match cell {
+				Cell::Node(n) => {
+					num_nodes += 1;
 
-					// Find edges to previous nodes in the same column and row
-					match prev_node_in_row(&row, pos) {
-						Some(prev) => edges.push(Edge::new(pos, prev)),
-						None => {},
+					if *n == 0 {
+						start = Some((x, y));
 					}
-
-					match prev_node_in_col(&grid, pos) {
-						Some(prev) => edges.push(Edge::new(pos, prev)),
-						None => {},
-					}
-
 				},
-				None => {},
+				_ => {}
 			}
 		}
 	}
-	
-	Maze{edges, nodes}
-}
 
-fn prev_node_in_row(row: &Vec<char>, pos: Coord) -> Option<Coord> {
-	for px in (0..pos.0).rev() {
-		let pc = row[px];
-
-		match pc.to_digit(10) {
-			Some(_) => return Some((px, pos.1)),
-			None => {
-				if pc == '#' {
-					return None;
-				}
-			},
-		}
-	}
-
-	None
-}
-
-fn prev_node_in_col(grid: &Vec<Vec<char>>, pos: Coord) -> Option<Coord> {
-	for py in (0..pos.1).rev() {
-		let pc = grid[py][pos.0];
-
-		match pc.to_digit(10) {
-			Some(_) => return Some((pos.0, py)),
-			None => {
-				if pc == '#' {
-					return None;
-				}
-			},
-		}
-	}
-
-	None
+	Maze { cells, num_nodes, start: start.unwrap() }
 }
 
 #[test]
 fn test_parse() {
-	let input = "###########
-#0.1.....2#
-#.#######.#
-#4.......3#
-###########";
-	let mut expected_edges = vec![
-		Edge::new((3, 1), (1, 1)),
-		Edge::new((9, 1), (3, 1)),
-		Edge::new((1, 3), (1, 1)),
-		Edge::new((9, 3), (1, 3)),
-		Edge::new((9, 3), (9, 1)),
-	];
-	expected_edges.sort();
-	let expected_nodes = HashMap::from([
-		(0, (1, 1)),
-		(1, (3, 1)),
-		(2, (9, 1)),
-		(3, (9, 3)),
-		(4, (1, 3)),
-	]);
-
-	let mut actual = parse(input);
-	actual.edges.sort();
-
-	assert_eq!(actual.edges, expected_edges);
-	assert_eq!(actual.nodes, expected_nodes);
+	let input = "#####
+#0.1#
+#4.3#
+#####";
+	let expected = Maze {
+		num_nodes: 4,
+		start: (1, 1),
+		cells: vec![
+			vec![Cell::Wall, Cell::Wall,    Cell::Wall,  Cell::Wall,    Cell::Wall],
+			vec![Cell::Wall, Cell::Node(0), Cell::Empty, Cell::Node(1), Cell::Wall],
+			vec![Cell::Wall, Cell::Node(4), Cell::Empty, Cell::Node(3), Cell::Wall],
+			vec![Cell::Wall, Cell::Wall,    Cell::Wall,  Cell::Wall,    Cell::Wall],
+		],
+	};
+	let actual = parse(input);
+	assert_eq!(actual, expected);
 }
 
 
-fn dijkstra(maze: &Maze, start: Coord) -> HashMap<Coord, usize> {
-	let mut unvisited = HashSet::<Coord>::new();
-	let mut costs = HashMap::<Coord, usize>::new();
+fn shortest_paths(maze: &Maze, start: Coord) -> Vec<u32> {
+	// Flood fill, to allow paths that go around corners
 
-	for c in maze.nodes.values() {
-		unvisited.insert(*c);
-		costs.insert(*c, usize::MAX);
+	let mut visited_cells = HashSet::<Coord>::new();
+	let mut node_dists: Vec<u32> = (0..maze.num_nodes)
+		.map(|_| u32::MAX)
+		.collect();
+	// Elements are (coord to visit, previous distance)
+	let mut frontier = VecDeque::<(Coord, i32)>::new();
+	frontier.push_back(((start.0, start.1), -1));
+
+	while let Some((coord, pd)) = frontier.pop_front() {
+		let d = pd + 1;
+
+		if !visited_cells.insert(coord) {
+			continue; // already visited
+		}
+
+		let (x, y) = coord;
+		let visitable = match maze.cells[y][x] {
+			Cell::Node(n) => {
+				node_dists[n as usize] = d as u32;
+				true
+			},
+			Cell::Empty => true,
+			Cell::Wall => false,
+		};
+
+		if visitable {
+			frontier.push_back(((x - 1, y), d));
+			frontier.push_back(((x, y - 1), d));
+			frontier.push_back(((x + 1, y), d));
+			frontier.push_back(((x, y + 1), d));
+		}
 	}
 
-	costs.insert(start, 0);
+	node_dists
+}
 
-	while !unvisited.is_empty() {
-		let current = unvisited.iter()
-			.min_by_key(|n| costs[n])
-			.unwrap().clone();
-		unvisited.remove(&current);
-		let current_cost = costs[&current];
+#[test]
+fn test_shortest_paths_angles() {
+	let maze = parse("######
+#0..1#
+#.#.##
+#3..2#
+#####");
+	let expected = vec![3, 0, 4, 5];
+	let actual = shortest_paths(&maze, (4, 1));
+	assert_eq!(actual, expected);
+}
 
-		for edge in &maze.edges {
-			match edge.other(current) {
-				Some(dest) => {
-					let dc = costs.get_mut(&dest).unwrap();
-					*dc = cmp::min(*dc, current_cost + edge.cost)
-				},
-				None => {}
+fn all_pairs_shortest_paths(maze: &Maze) -> Dists {
+	let mut node_coords = HashMap::<u32, Coord>::new();
+
+	for (y, row) in maze.cells.iter().enumerate() {
+		for (x, cell) in row.iter().enumerate() {
+			if let Cell::Node(n) = cell {
+				node_coords.insert(*n, (x, y));
 			}
 		}
 	}
 
-	costs
-}
+	let mut result = Vec::<Vec<u32>>::with_capacity(maze.num_nodes);
 
-#[test]
-fn test_dijstra() {
-	let maze = parse("###########
-#0.1.....2#
-#.#######.#
-#4.......3#
-###########");
-	let expected = HashMap::from([
-		((1, 1), 0),
-		((3, 1), 2),
-		((9, 1), 8),
-		((1, 3), 2),
-		((9, 3), 10),
-	]);
-	
-	let actual = dijkstra(&maze, (1, 1));
-	
-	assert_eq!(actual, expected);
-}
+	for i in 0..maze.num_nodes {
+		result.push(Vec::with_capacity(maze.num_nodes));
+		let start = node_coords.get(&(i as u32)).unwrap();
+		let from_i = shortest_paths(maze, *start);
 
-fn all_pairs_shortest_paths(maze: &Maze) -> HashMap<(Coord, Coord), usize> {
-	let mut result = HashMap::new();
-
-	for start in maze.nodes.values() {
-		for (dest, cost) in dijkstra(maze, *start) {
-			result.insert((*start, dest), cost);
+		for j in 0..maze.num_nodes {
+			result[i].push(from_i[j]);
 		}
 	}
 
@@ -211,57 +168,32 @@ fn all_pairs_shortest_paths(maze: &Maze) -> HashMap<(Coord, Coord), usize> {
 
 #[test]
 fn test_all_pairs_shortest_paths() {
-	let maze = parse("###########
-#0.1.....2#
-#.#######.#
-#4.......3#
-###########");
-	let coord0 = (1, 1);
-	let coord1 = (3, 1);
-	let coord2 = (9, 1);
-	let coord3 = (9, 3);
-	let coord4 = (1, 3);
-	let expected_raw = [
-		((coord0, coord0), 0),
-		((coord0, coord1), 2),
-		((coord0, coord2), 8),
-		((coord0, coord3), 10),
-		((coord0, coord4), 2),
-		((coord1, coord1), 0),
-		((coord1, coord2), 6),
-		((coord1, coord3), 8),
-		((coord1, coord4), 4),
-		((coord2, coord2), 0),
-		((coord2, coord3), 2),
-		((coord2, coord4), 10),
-		((coord3, coord3), 0),
-		((coord3, coord4), 8),
-		((coord4, coord4), 0),
+	let maze = parse("######
+#0..1#
+#.#.##
+#3..2#
+#####");
+	let expected = vec![
+		vec![0, 3, 5, 2],
+		vec![3, 0, 4, 5],
+		vec![5, 4, 0, 3],
+		vec![2, 5, 3, 0],
 	];
-	let mut expected = HashMap::<(Coord, Coord), usize>::new();
-	for ((a, b), dist) in expected_raw {
-		expected.insert((a, b), dist);
-		expected.insert((b, a), dist);
-	}
-	
 	let actual = all_pairs_shortest_paths(&maze);
-	
 	assert_eq!(actual, expected);
 }
-
-type Dists = Vec<Vec<usize>>;
 
 // Traveling Salesman problem, Held-Karp
 // Based on https://rosettacode.org/wiki/Held%E2%80%93Karp_algorithm
 // and modified to not return to the start
-fn open_tsp(dists: &Dists) -> (Vec<u32>, usize) {
+fn open_tsp(dists: &Dists) -> (Vec<u32>, u32) {
 	let num_nodes = dists.len();
 	let num_subsets = 2_usize.pow(num_nodes as u32);
 
 	// costs[subset][n] is the minimum cost to reach all nodes in subset,
 	// ending at n
-	let mut costs: Vec<Vec<usize>> = (0..=num_subsets).map(|_|
-		(0..=num_nodes).map(|_| usize::MAX).collect()
+	let mut costs: Dists = (0..=num_subsets).map(|_|
+		(0..=num_nodes).map(|_| u32::MAX).collect()
 	).collect();
 
 	// parents[subset][n] is the coordinate of the node before n in the best
@@ -290,7 +222,7 @@ fn open_tsp(dists: &Dists) -> (Vec<u32>, usize) {
 
 			for k in 0..num_nodes {
 				if (prev_subset & (1 << k)) != 0 {
-					if costs[prev_subset][k] != usize::MAX {
+					if costs[prev_subset][k] != u32::MAX {
 						let cost = costs[prev_subset][k] + dists[k][j];
 
 						if cost < costs[subset][j] {
@@ -304,7 +236,7 @@ fn open_tsp(dists: &Dists) -> (Vec<u32>, usize) {
 	}
 
 	let full_set = (1 << num_nodes) - 1;
-	let mut min_cost = usize::MAX;
+	let mut min_cost = u32::MAX;
 	let mut last: Option<u32> = None;
 
 	for j in 1..num_nodes {
@@ -350,27 +282,10 @@ fn test_open_tsp() {
 }
 
 
-fn solve(input: &str) -> (Vec<u32>, usize) {
+fn solve(input: &str) -> (Vec<u32>, u32) {
 	let maze = parse(input);
-	let dists_hash = all_pairs_shortest_paths(&maze);
-	let num_nodes = maze.nodes.len();
-
-	// Convert between representations. (Ooops.)
-	let mut dists_vec = Vec::<Vec<usize>>::with_capacity(num_nodes);
-
-	for a in 0..num_nodes {
-		let mut row = Vec::<usize>::with_capacity(num_nodes);
-		let ac = maze.nodes[&(a as u32)];
-
-		for b in 0..num_nodes {
-			let bc = maze.nodes[&(b as u32)];
-			row.push(dists_hash[&(ac, bc)]);
-		}
-
-		dists_vec.push(row);
-	}
-
-	open_tsp(&dists_vec)
+	let dists = all_pairs_shortest_paths(&maze);
+	open_tsp(&dists)
 }
 
 
