@@ -185,8 +185,7 @@ fn test_all_pairs_shortest_paths() {
 
 // Traveling Salesman problem, Held-Karp
 // Based on https://rosettacode.org/wiki/Held%E2%80%93Karp_algorithm
-// and modified to not return to the start
-fn open_tsp(dists: &Dists) -> (Vec<u32>, u32) {
+fn tsp(dists: &Dists) -> (Vec<u32>, u32) {
 	let num_nodes = dists.len();
 	let num_subsets = 2_usize.pow(num_nodes as u32);
 
@@ -240,10 +239,12 @@ fn open_tsp(dists: &Dists) -> (Vec<u32>, u32) {
 	let mut last: Option<u32> = None;
 
 	for j in 1..num_nodes {
-		let cost = costs[full_set][j];
-		if cost < min_cost {
-			min_cost = cost;
-			last = Some(j as u32);
+		if costs[j][0] < u32::MAX { // avoid overflow
+			let cost = costs[full_set][j] + dists[j][0];
+			if cost < min_cost {
+				min_cost = cost;
+				last = Some(j as u32);
+			}
 		}
 	}
 
@@ -266,26 +267,24 @@ fn open_tsp(dists: &Dists) -> (Vec<u32>, u32) {
 }
 
 #[test]
-fn test_open_tsp() {
+fn test_tsp() {
 	let dists: Dists = vec![
-		vec![0, 2, 8, 10, 2],
-		vec![2, 0, 6, 8, 4],
-		vec![8, 6, 0, 2, 10],
-		vec![10, 8, 2, 0, 8],
-		vec![2, 4, 10, 8, 0],
+		vec![0,  2,  9, 10],
+		vec![1,  0,  6,  4],
+		vec![15, 7,  0,  8],
+		vec![6,  3, 12,  0]
 	];
 
-	let (path, cost) = open_tsp(&dists);
+	let (path, cost) = tsp(&dists);
 	
-	assert_eq!(path, vec![0, 4, 1, 2, 3]);
-	assert_eq!(cost, 14);
+	assert_eq!(cost, 21);
 }
 
 
 fn solve(input: &str) -> (Vec<u32>, u32) {
 	let maze = parse(input);
 	let dists = all_pairs_shortest_paths(&maze);
-	open_tsp(&dists)
+	tsp(&dists)
 }
 
 
