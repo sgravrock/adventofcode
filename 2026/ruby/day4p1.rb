@@ -54,7 +54,6 @@ end
 
 def expand_to_match(program, barcode, max_len)
 	queue = [program]
-	ever_enqueued = Set::new([program])
 
 	until queue.empty?
 		program = queue.shift
@@ -67,11 +66,7 @@ def expand_to_match(program, barcode, max_len)
 		when :later_mismatch
 			if program.length < max_len
 				COLORS.each do |c|
-					[c + program, program + c].each do |x|
-						unless ever_enqueued.include?(x)
-							queue.push(x)
-						end
-					end
+					queue.push(program + c)
 				end
 			end
 		else
