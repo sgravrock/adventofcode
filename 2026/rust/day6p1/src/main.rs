@@ -96,11 +96,6 @@ fn place_all(adjacencies: &HashMap<ID, HashSet<ID>>) -> BiMap<Coord, ID> {
             continue;
         }
 
-        println!("processing {:#?}", id_to_place);
-        println!("frontier: {:?}", frontier);
-        println!("placed so far:");
-        print_grid(&result);
-
         let mut placed_neighbors = Vec::<ID>::new();
         let mut unplaced_neighbors = Vec::<ID>::new();
 
@@ -160,12 +155,8 @@ fn place_all(adjacencies: &HashMap<ID, HashSet<ID>>) -> BiMap<Coord, ID> {
                 })
                 .collect();
 
-            if candidates.len() != 1 {
-                println!("too few/many candidate placements for {}", id_to_place);
-                println!("candidates: {:?}", candidates);
-                println!("placed neighbors: {:?}", placed_neighbors);
-                panic!("fail.");
-            }
+            assert_eq!(1, candidates.len(),
+                "too few/many candidate placements for {}", id_to_place);
 
             *(candidates[0])
         };
@@ -175,32 +166,9 @@ fn place_all(adjacencies: &HashMap<ID, HashSet<ID>>) -> BiMap<Coord, ID> {
         for id in unplaced_neighbors {
             frontier.push_back(id);
         }
-
-        println!("placed {} at x={} y={}", id_to_place, dest.x, dest.y);
     }
 
     result
-}
-
-fn print_grid(grid: &BiMap::<Coord, ID>) {
-    if grid.len() == 0 {
-        println!("<empty>");
-        return;
-    }
-
-    let max_x = grid.left_values().map(|c| c.x).max().unwrap();
-    let max_y = grid.left_values().map(|c| c.y).max().unwrap();
-
-    for y in 0..=max_y {
-        for x in 0..=max_x {
-            match grid.get_by_left(&Coord::new(x, y)) {
-                Some(id) => print!("{} ", id),
-                None => print!("  "),
-            }
-        }
-
-        println!("");
-    }
 }
 
 // Returns the corner of the graph with the lowest ID
