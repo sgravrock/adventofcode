@@ -135,32 +135,30 @@ fn place_all(adjacencies: &HashMap<ID, HashSet<ID>>) -> BiMap<Coord, ID> {
             assert!(placed_neighbors.len() <= 2,
                 "node has too many already-placed neighbors");
 
-            // TODO: refactor this if it works
+            let pn1_coord: Option<&Coord> = placed_neighbors.get(1)
+                .and_then(|id| result.get_by_right(id));
             let ncs = result.get_by_right(&placed_neighbors[0]).unwrap()
                 .in_bounds_neighbors(edge_len);
-            let candidates: Vec<&Coord> = if placed_neighbors.len() == 1 {
-                println!("in the one neighbor case");
-                ncs.iter()
-                    .filter(|c| result.get_by_left(c).is_none())
-                    .filter(|c| {
-                        // Must have no other placed neighbors
-                        // TODO: might this work for the other branch?
-                        c.in_bounds_neighbors(edge_len).iter()
-                            .all(|c2| match result.get_by_left(c2) {
-                                None => true,
-                                Some(id) => *id == placed_neighbors[0],
-                            })
-                    })
-                    .collect()
-            } else {
-                println!("in the two-neighbor case");
-                ncs.iter()
-                    .filter(|c| result.get_by_left(c).is_none())
-                    .filter(|c| {
-                        c.is_neighbor_of(result.get_by_right(&placed_neighbors[1]).unwrap())
-                    })
-                    .collect()
-            };
+            let candidates: Vec<&Coord> = ncs.iter()
+                .filter(|c| result.get_by_left(c).is_none())
+                .filter(|c| {
+                    match pn1_coord {
+                        None => {
+                            // Only the one placed neighbor.
+                            // Must have no other occupied neighbor cells.
+                            c.in_bounds_neighbors(edge_len).iter()
+                                .all(|c2| match result.get_by_left(c2) {
+                                    None => true,
+                                    Some(id) => *id == placed_neighbors[0],
+                                })
+                        }
+                        Some(nc) => {
+                            // Must be adjacent to the other placed neighbor
+                            c.is_neighbor_of(nc)
+                        }
+                    }
+                })
+                .collect();
 
             if candidates.len() != 1 {
                 println!("too few/many candidate placements for {}", id_to_place);
@@ -168,7 +166,6 @@ fn place_all(adjacencies: &HashMap<ID, HashSet<ID>>) -> BiMap<Coord, ID> {
                 println!("placed neighbors: {:?}", placed_neighbors);
                 panic!("fail.");
             }
-
 
             *(candidates[0])
         };
@@ -228,6 +225,7 @@ fn test_find_corner_sample() {
     assert_eq!(2, find_corner(&to_adjacencies(&manual)));
 }
 
+#[cfg(test)]
 fn sample_input() -> &'static str {
     r"7-8
 6-9,8
